@@ -1,13 +1,14 @@
 
 import streamlit as st
 import pandas as pd
+from pathlib import Path
 
 from prediction import predict_blood_demand
 
 
-
-#PAGE CONFIGURATION
-
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
 
 st.set_page_config(
     page_title="Blood Bank Demand Prediction",
@@ -15,10 +16,17 @@ st.set_page_config(
     layout="wide"
 )
 
+# Get the project folder location
+BASE_DIR = Path(__file__).resolve().parent
+
+# Dataset and report paths
+DATA_PATH = BASE_DIR / "Data" / "feature_engineered_blood_demand.csv"
+REPORT_PATH = BASE_DIR / "reports" / "model_evaluation_results.csv"
 
 
-#APPLICATION TITLE
-
+# ==========================================
+# APPLICATION TITLE
+# ==========================================
 
 st.title("🩸 Blood Bank Demand Prediction System")
 
@@ -30,39 +38,24 @@ st.write(
 st.divider()
 
 
-#PROJECT OVERVIEW
-
+# ==========================================
+# PROJECT OVERVIEW
+# ==========================================
 
 st.header("Project Overview")
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric(
-    "Dataset Records",
-    "1,827"
-)
-
-col2.metric(
-    "ML Models Trained",
-    "4"
-)
-
-col3.metric(
-    "Best Model",
-    "Linear Regression"
-)
-
-# st.info(
-#     "This project uses a synthetic educational dataset "
-#     "for demonstrating blood demand prediction."
-# )
-
-
-
-#INTERACTIVE EDA DASHBOARD
-
+col1.metric("Dataset Records", "1,827")
+col2.metric("ML Models Trained", "4")
+col3.metric("Best Model", "Linear Regression")
 
 st.divider()
+
+
+# ==========================================
+# INTERACTIVE EDA DASHBOARD
+# ==========================================
 
 st.header("📊 Blood Demand Analytics Dashboard")
 
@@ -71,180 +64,204 @@ st.write(
     "and understand the factors associated with demand."
 )
 
-try:
+# Check whether the dataset exists
+if DATA_PATH.exists():
 
-    # Load feature-engineered dataset
-    eda_df = pd.read_csv(
-        "data/feature_engineered_blood_demand.csv"
-    )
+    try:
 
-    # Convert Date column into datetime format
-    eda_df["Date"] = pd.to_datetime(eda_df["Date"])
+        # Load feature-engineered dataset
+        eda_df = pd.read_csv(DATA_PATH)
 
-    
-    # YEAR FILTER
-    
+        # Convert Date column into datetime format
+        eda_df["Date"] = pd.to_datetime(eda_df["Date"])
 
-    st.subheader("Filter Data")
-
-    available_years = sorted(
-        eda_df["Year"].unique().tolist()
-    )
-
-    selected_year = st.selectbox(
-        "Select Year for Analysis",
-        options=["All Years"] + available_years
-    )
-
-    # Filter dataset
-    if selected_year == "All Years":
-
-        filtered_df = eda_df.copy()
-
-    else:
-
-        filtered_df = eda_df[
-            eda_df["Year"] == selected_year
-        ].copy()
-
-   
-    # KPI CARDS
-  
-
-    st.subheader("Key Performance Indicators")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Total Records",
-        f"{len(filtered_df):,}"
-    )
-
-    col2.metric(
-        "Average Blood Demand",
-        f"{filtered_df['PredictedBloodDemand'].mean():.2f}"
-    )
-
-    col3.metric(
-        "Maximum Blood Demand",
-        f"{filtered_df['PredictedBloodDemand'].max():.0f}"
-    )
-
-    
-    # MONTHLY BLOOD DEMAND TREND
-    
-    st.subheader("Monthly Blood Demand Trend")
-
-    monthly_demand = (
-        filtered_df.groupby("Month")[
-            "PredictedBloodDemand"
+        # Check required columns
+        required_columns = [
+            "Year",
+            "Month",
+            "PredictedBloodDemand",
+            "HistoricalBloodUsage",
+            "BloodDonorsAvailable"
         ]
-        .mean()
-        .reindex(range(1, 13))
-    )
 
-    month_names = [
-        "Jan", "Feb", "Mar", "Apr",
-        "May", "Jun", "Jul", "Aug",
-        "Sep", "Oct", "Nov", "Dec"
-    ]
-
-    monthly_demand_df = pd.DataFrame({
-        "Month": month_names,
-        "Average Blood Demand": monthly_demand.values
-    })
-
-    st.line_chart(
-        monthly_demand_df,
-        x="Month",
-        y="Average Blood Demand"
-    )
-
-  
-    # YEAR-WISE BLOOD DEMAND
-  
-    st.subheader("Year-wise Blood Demand")
-
-    yearly_demand = (
-        eda_df.groupby("Year")[
-            "PredictedBloodDemand"
+        missing_columns = [
+            col for col in required_columns
+            if col not in eda_df.columns
         ]
-        .mean()
-        .reset_index()
-    )
 
-    yearly_demand.columns = [
-        "Year",
-        "Average Blood Demand"
-    ]
+        if missing_columns:
+            st.error(
+                f"Missing columns in dataset: {missing_columns}"
+            )
 
-    st.bar_chart(
-        yearly_demand,
-        x="Year",
-        y="Average Blood Demand"
-    )
+        else:
 
-    
-    # HISTORICAL USAGE VS DEMAND
+            # ======================================
+            # YEAR FILTER
+            # ======================================
 
+            st.subheader("Filter Data")
 
-    st.subheader(
-        "Historical Blood Usage vs Blood Demand"
-    )
+            available_years = sorted(
+                eda_df["Year"].dropna().unique().tolist()
+            )
 
-    st.scatter_chart(
-        filtered_df,
-        x="HistoricalBloodUsage",
-        y="PredictedBloodDemand",
-        x_label="Historical Blood Usage",
-        y_label="Predicted Blood Demand"
-    )
+            selected_year = st.selectbox(
+                "Select Year for Analysis",
+                options=["All Years"] + available_years
+            )
 
-   
-    # DONOR AVAILABILITY VS DEMAND
-   
+            # Filter dataset
+            if selected_year == "All Years":
 
-    st.subheader(
-        "Blood Donor Availability vs Blood Demand"
-    )
+                filtered_df = eda_df.copy()
 
-    st.scatter_chart(
-        filtered_df,
-        x="BloodDonorsAvailable",
-        y="PredictedBloodDemand",
-        x_label="Blood Donors Available",
-        y_label="Predicted Blood Demand"
-    )
+            else:
 
-  
-    # DATASET PREVIEW
-   
+                filtered_df = eda_df[
+                    eda_df["Year"] == selected_year
+                ].copy()
 
-    st.subheader("Dataset Preview")
+            # ======================================
+            # KPI CARDS
+            # ======================================
 
-    st.dataframe(
-        filtered_df.head(10),
-        use_container_width=True,
-        hide_index=True
-    )
+            st.subheader("Key Performance Indicators")
 
-except FileNotFoundError:
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric(
+                "Total Records",
+                f"{len(filtered_df):,}"
+            )
+
+            col2.metric(
+                "Average Blood Demand",
+                f"{filtered_df['PredictedBloodDemand'].mean():.2f}"
+            )
+
+            col3.metric(
+                "Maximum Blood Demand",
+                f"{filtered_df['PredictedBloodDemand'].max():.0f}"
+            )
+
+            # ======================================
+            # MONTHLY BLOOD DEMAND TREND
+            # ======================================
+
+            st.subheader("Monthly Blood Demand Trend")
+
+            monthly_demand = (
+                filtered_df.groupby("Month")[
+                    "PredictedBloodDemand"
+                ]
+                .mean()
+                .reindex(range(1, 13))
+            )
+
+            month_names = [
+                "Jan", "Feb", "Mar", "Apr",
+                "May", "Jun", "Jul", "Aug",
+                "Sep", "Oct", "Nov", "Dec"
+            ]
+
+            monthly_demand_df = pd.DataFrame({
+                "Month": month_names,
+                "Average Blood Demand": monthly_demand.values
+            })
+
+            st.line_chart(
+                monthly_demand_df,
+                x="Month",
+                y="Average Blood Demand"
+            )
+
+            # ======================================
+            # YEAR-WISE BLOOD DEMAND
+            # ======================================
+
+            st.subheader("Year-wise Blood Demand")
+
+            yearly_demand = (
+                eda_df.groupby("Year")[
+                    "PredictedBloodDemand"
+                ]
+                .mean()
+                .reset_index()
+            )
+
+            yearly_demand.columns = [
+                "Year",
+                "Average Blood Demand"
+            ]
+
+            st.bar_chart(
+                yearly_demand,
+                x="Year",
+                y="Average Blood Demand"
+            )
+
+            # ======================================
+            # HISTORICAL USAGE VS DEMAND
+            # ======================================
+
+            st.subheader(
+                "Historical Blood Usage vs Blood Demand"
+            )
+
+            st.scatter_chart(
+                filtered_df,
+                x="HistoricalBloodUsage",
+                y="PredictedBloodDemand",
+                x_label="Historical Blood Usage",
+                y_label="Predicted Blood Demand"
+            )
+
+            # ======================================
+            # DONOR AVAILABILITY VS DEMAND
+            # ======================================
+
+            st.subheader(
+                "Blood Donor Availability vs Blood Demand"
+            )
+
+            st.scatter_chart(
+                filtered_df,
+                x="BloodDonorsAvailable",
+                y="PredictedBloodDemand",
+                x_label="Blood Donors Available",
+                y_label="Predicted Blood Demand"
+            )
+
+            # ======================================
+            # DATASET PREVIEW
+            # ======================================
+
+            st.subheader("Dataset Preview")
+
+            st.dataframe(
+                filtered_df.head(10),
+                use_container_width=True,
+                hide_index=True
+            )
+
+    except Exception as e:
+
+        st.error(
+            f"Error loading EDA dashboard: {e}"
+        )
+
+else:
 
     st.error(
         "Feature-engineered dataset not found. "
-        "Please check the data folder."
-    )
-
-except Exception as e:
-
-    st.error(
-        f"Error loading EDA dashboard: {e}"
+        "Expected file: Data/feature_engineered_blood_demand.csv"
     )
 
 
-
-#BLOOD DEMAND PREDICTION SECTION
-
+# ==========================================
+# BLOOD DEMAND PREDICTION SECTION
+# ==========================================
 
 st.divider()
 
@@ -255,14 +272,12 @@ st.write(
 )
 
 
-
+# ==========================================
 # USER INPUT FORM
-
+# ==========================================
 
 with st.form("prediction_form"):
 
-    # CALENDAR INFORMATION
-   
     st.subheader("Calendar Information")
 
     selected_date = st.date_input(
@@ -274,17 +289,11 @@ with st.form("prediction_form"):
 
     # Automatically extract date features
     day_of_week = selected_date.weekday()
-
     month = selected_date.month
-
     year = selected_date.year
-
     day = selected_date.day
-
     day_of_year = selected_date.timetuple().tm_yday
-
     quarter = (month - 1) // 3 + 1
-
     is_weekend = 1 if day_of_week >= 5 else 0
 
     st.caption(
@@ -294,9 +303,9 @@ with st.form("prediction_form"):
 
     st.divider()
 
-
+    # ======================================
     # BLOOD BANK AND HOSPITAL INFORMATION
-   
+    # ======================================
 
     st.subheader(
         "Blood Bank and Hospital Information"
@@ -315,8 +324,7 @@ with st.form("prediction_form"):
         events = st.selectbox(
             "Special Event",
             options=[0, 1],
-            format_func=lambda x:
-                "Yes" if x == 1 else "No"
+            format_func=lambda x: "Yes" if x == 1 else "No"
         )
 
         historical_usage = st.number_input(
@@ -346,54 +354,38 @@ with st.form("prediction_form"):
             value=28.5
         )
 
-   
-    # PREDICTION BUTTON
-    
-
     submit = st.form_submit_button(
         "Predict Blood Demand",
         use_container_width=True
     )
 
 
-
+# ==========================================
 # GENERATE BLOOD DEMAND PREDICTION
+# ==========================================
 
 if submit:
 
-    # Prepare input data
     input_data = {
 
         "DayOfWeek": day_of_week,
-
         "Month": month,
-
         "Population": population,
-
         "Events": events,
-
         "HistoricalBloodUsage": historical_usage,
-
         "HospitalAdmissions": hospital_admissions,
-
         "BloodDonorsAvailable": donors_available,
-
         "Temperature": temperature,
-
         "Year": year,
-
         "Day": day,
-
         "DayOfYear": day_of_year,
-
         "Quarter": quarter,
-
         "IsWeekend": is_weekend
+
     }
 
     try:
 
-        # Call prediction function
         prediction = predict_blood_demand(input_data)
 
         st.success(
@@ -407,11 +399,6 @@ if submit:
             value=f"{prediction:.2f} units"
         )
 
-        # st.caption(
-        #     "This is an educational model estimate, "
-        #     "not a real hospital supply recommendation."
-        # )
-
     except Exception as e:
 
         st.error(
@@ -419,94 +406,71 @@ if submit:
         )
 
 
-
+# ==========================================
 # MODEL PERFORMANCE COMPARISON
-
+# ==========================================
 
 st.divider()
 
 st.header("📈 Model Performance Comparison")
 
-try:
+if REPORT_PATH.exists():
 
-    results = pd.read_csv(
-        "reports/model_evaluation_results.csv"
-    )
+    try:
 
-    # Display comparison table
-    st.dataframe(
-        results,
-        use_container_width=True,
-        hide_index=True
-    )
+        results = pd.read_csv(REPORT_PATH)
 
-    # Display best model
-    best_model = results.sort_values(
-        by="MAE"
-    ).iloc[0]
+        # Display comparison table
+        st.dataframe(
+            results,
+            use_container_width=True,
+            hide_index=True
+        )
 
-    st.success(
-        f"Best Performing Model: {best_model['Model']}"
-    )
+        # Display best model
+        best_model = results.sort_values(
+            by="MAE"
+        ).iloc[0]
 
-    # Display model metrics
-    col1, col2, col3 = st.columns(3)
+        st.success(
+            f"Best Performing Model: {best_model['Model']}"
+        )
 
-    col1.metric(
-        "Best Model MAE",
-        f"{best_model['MAE']:.2f}"
-    )
+        # Display model metrics
+        col1, col2, col3 = st.columns(3)
 
-    col2.metric(
-        "Best Model RMSE",
-        f"{best_model['RMSE']:.2f}"
-    )
+        col1.metric(
+            "Best Model MAE",
+            f"{best_model['MAE']:.2f}"
+        )
 
-    col3.metric(
-        "Best Model R²",
-        f"{best_model['R2 Score']:.4f}"
-    )
+        col2.metric(
+            "Best Model RMSE",
+            f"{best_model['RMSE']:.2f}"
+        )
 
-except FileNotFoundError:
+        col3.metric(
+            "Best Model R²",
+            f"{best_model['R2 Score']:.4f}"
+        )
+
+    except Exception as e:
+
+        st.error(
+            f"Error displaying model performance: {e}"
+        )
+
+else:
 
     st.warning(
-        "Model evaluation results are not available."
-    )
-
-except Exception as e:
-
-    st.error(
-        f"Error displaying model performance: {e}"
+        "Model evaluation results are not available. "
+        "Please check the reports folder."
     )
 
 
-
-# PROJECT LIMITATIONS
-
-
-# st.divider()
-
-# st.header("About This Project")
-
-# st.write(
-#     """
-#     This project demonstrates the use of Machine Learning
-#     for estimating overall blood demand.
-
-#     The dataset used is synthetic and intended for
-#     academic and educational purposes.
-
-#     The model does not predict individual blood groups
-#     and should not be used for real hospital inventory
-#     or medical decisions without validation on
-#     appropriate real-world data.
-#     """
-# )
-
-
-
-# FOOTER
-
+# ==========================================
+# PROJECT FOOTER
+# ==========================================
 
 st.divider()
 

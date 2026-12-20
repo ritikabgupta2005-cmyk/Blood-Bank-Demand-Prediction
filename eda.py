@@ -30,7 +30,7 @@ print(df["Events"].value_counts())
 
 # Blood demand over time
 
-plt.figure(figsize=(12, 5))
+plt.figure(figsize=(16, 8))
 
 plt.plot(
     df["Date"],
